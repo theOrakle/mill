@@ -5,6 +5,7 @@ import asyncio
 import inspect
 import socket
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import aiohttp
 import json
@@ -26,6 +27,7 @@ SESSION_INIT_URL = f"{CLOUD_URL}/session_init?refresh_token=true"
 # been retired) - the cue to try the other login. Rate limits (429), timeouts
 # and 5xx are deliberately NOT in here: those are outages, not rejections.
 _LOGIN_REJECTED = (400, 401, 403, 404, 410)
+REST_TIMEOUT = 20
 WS_CONNECT_TIMEOUT = 10
 WS_RECV_TIMEOUT = 10
 
@@ -66,6 +68,7 @@ class MillApiClient:
         # Which login last worked: "new" (account platform), "old" (legacy) or
         # None before the first successful login.
         self._flow: str | None = None
+        self._last_impact: dict[str, float | int | str | None] = {}
 
     async def async_load_devices(self) -> None:
         """Learn the account's devices and user id (legacy login only).
@@ -94,7 +97,16 @@ class MillApiClient:
         had_error = False
         await self.async_update_token()
         await self.async_load_devices()
-        impact_metrics = await self.async_get_impact_metrics()
+        try:
+            impact_metrics = await self.async_get_impact_metrics()
+            self._last_impact = impact_metrics
+        except MillApiClientAuthenticationError:
+            raise
+        except MillApiClientError as exception:
+            # Energy history is secondary: keep the device data flowing and
+            # reuse the last known totals rather than failing the whole poll.
+            LOGGER.debug("Impact metrics unavailable, using last values: %s", exception)
+            impact_metrics = self._last_impact
         url = f"wss://websocket.cloud.{HOST}/"
         for device in self.devices:
             headers = {
@@ -218,10 +230,18 @@ class MillApiClient:
         rejected: MillApiClientAuthenticationError | None = None
         for flow in order:
             try:
-                if flow == "new":
-                    await self._login_new()
-                else:
-                    await self._login_old()
+                for attempt in (1, 2):
+                    try:
+                        if flow == "new":
+                            await self._login_new()
+                        else:
+                            await self._login_old()
+                        break
+                    except MillApiClientCommunicationError:
+                        # Transient network trouble: one more try, then give up.
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(2)
             except MillApiClientAuthenticationError as exception:
                 LOGGER.debug("Mill %s login was rejected: %s", flow, exception)
                 rejected = exception
@@ -247,22 +267,23 @@ class MillApiClient:
         Only transport failures raise; the caller decides what a status means.
         """
         try:
-            async with asyncio.timeout(10):
-                response = await self._session.request(
+            async with asyncio.timeout(REST_TIMEOUT):
+                async with self._session.request(
                     method=method, url=url, json=json_body, headers=headers
-                )
-                status = response.status
-                try:
-                    payload = await response.json(content_type=None)
-                except ValueError:
-                    payload = None
+                ) as response:
+                    status = response.status
+                    try:
+                        payload = await response.json(content_type=None)
+                    except ValueError:
+                        payload = None
         except asyncio.TimeoutError as exception:
             raise MillApiClientCommunicationError(
-                "Timeout error fetching information",
+                f"Timeout error fetching information ({_describe(url)})",
             ) from exception
         except (aiohttp.ClientError, socket.gaierror) as exception:
             raise MillApiClientCommunicationError(
-                f"Error fetching information: {type(exception).__name__}",
+                f"Error fetching information ({_describe(url)}): "
+                f"{type(exception).__name__}",
             ) from exception
         return status, payload
 
@@ -369,33 +390,43 @@ class MillApiClient:
         headers: dict | None = None,
     ) -> dict:
         """Get information from the API."""
+        what = _describe(url)
         try:
-            async with asyncio.timeout(10):
-                response = await self._session.request(
+            async with asyncio.timeout(REST_TIMEOUT):
+                # `async with` releases the connection even on error statuses.
+                async with self._session.request(
                     method=method,
                     url=url,
                     headers=headers,
                     json=data,
-                )
-                if response.status in (401, 403):
-                    raise MillApiClientAuthenticationError(
-                        "Invalid credentials",
-                    )
-                response.raise_for_status()
-                return await response.json()
+                ) as response:
+                    if response.status in (401, 403):
+                        raise MillApiClientAuthenticationError(
+                            "Invalid credentials",
+                        )
+                    response.raise_for_status()
+                    return await response.json()
 
+        except MillApiClientError:
+            raise
         except asyncio.TimeoutError as exception:
             raise MillApiClientCommunicationError(
-                "Timeout error fetching information",
+                f"Timeout error fetching information ({what})",
             ) from exception
         except (aiohttp.ClientError, socket.gaierror) as exception:
             raise MillApiClientCommunicationError(
-                "Error fetching information",
+                f"Error fetching information ({what}): {type(exception).__name__}",
             ) from exception
         except Exception as exception:  # pylint: disable=broad-except
             raise MillApiClientError(
                 "Something really wrong happened!"
             ) from exception
+
+
+def _describe(url: str) -> str:
+    """Short, secret-free label for a request URL (host and path only)."""
+    parsed = urlsplit(url)
+    return f"{parsed.hostname}{parsed.path}"
 
 
 def _parse_date(value: object) -> datetime | None:
