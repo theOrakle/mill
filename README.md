@@ -16,14 +16,14 @@ It signs in to your mill.com account (cloud polling every 5 minutes) and creates
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=theOrakle&repository=mill&category=integration)
 
-The button above opens this repository in your Home Assistant. On Home Assistant 2026.10 or older it opens HACS instead.
+The button above opens this repository in your Home Assistant. On Home Assistant 2026.10 or older it opens HACS instead, if you have it installed.
 
 ## Marketplace (Home Assistant 2026.11 and newer)
 
 Home Assistant 2026.11 replaced HACS with the built-in Marketplace. This integration is not in the Marketplace catalog, so you add it from its GitHub link first.
 
-1. Go to **Settings** → **Marketplace**.
-2. Open the **Add from link** tab.
+1. Go to **Settings** → **Marketplace**. The first time, accept the community-content warning (**I understand the risks and agree** → **Continue**).
+2. Select **Add from link** in the upper-right corner.
 3. Enter `theOrakle/mill` under **GitHub link** and select **Add**. If you haven't connected GitHub yet, Home Assistant asks you to connect it first.
 4. Open **Mill** and select **Install**.
 5. Check the version and select **Install** again. Tick **I understand this replaces the built-in integration** when asked (see the note above).
