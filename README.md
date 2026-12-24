@@ -6,7 +6,7 @@
 
 Home Assistant integration for Mill food recycler.
 
-It signs in to your mill.com account (cloud polling every 5 minutes) and creates a device per food recycler. Each device gets a Dry & Grind switch, a lid-lock setting, sensors for bucket contents, grinder state, cycle end time and energy use, and binary sensors for lid, bucket and connectivity.
+It signs in to your mill.com account (cloud polling every 5 minutes) and creates a device per food recycler. Each device gets a Dry & Grind switch, a lid-lock setting, sensors for bucket contents, grinder state, cycle end time and energy use, and binary sensors for lid, bucket, charcoal filter replacement and connectivity.
 
 > [!NOTE]
 > This integration uses the `mill` domain, which Home Assistant also uses for its built-in [Mill](https://www.home-assistant.io/integrations/mill/) integration for Mill heaters. Installing this one replaces the built-in one, so Home Assistant asks you to confirm. If you control Mill heaters through the built-in integration, don't install this one.

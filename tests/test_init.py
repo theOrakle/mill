@@ -37,6 +37,7 @@ async def test_setup_and_unload(
 
     assert hass.states.get("switch.device1_dry_and_grind").state == "off"
     assert hass.states.get("binary_sensor.device1_lid_open").state == "off"
+    assert hass.states.get("binary_sensor.device1_replace_charcoal_filter").state == "off"
     assert hass.states.get("select.device1_lid_lock_setting").state == "LockedWhenHot"
     assert hass.states.get("sensor.device1_mass_in_bucket").state == "1.5"
 

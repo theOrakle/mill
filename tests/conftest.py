@@ -27,6 +27,7 @@ DEVICE_DATA = {
     "lidLockState": {"reported": True},
     "lidOpenState": {"reported": False},
     "bucketMissing": {"reported": False},
+    "replaceCharcoalFilter": None,
     "online": {"reported": True},
     "impactEnergyTotalKwh": 188.89,
     "impactEnergyCurrentMonthKwh": 3.36,

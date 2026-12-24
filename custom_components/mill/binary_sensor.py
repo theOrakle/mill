@@ -31,6 +31,11 @@ ENTITY_DESCRIPTIONS = (
         device_class=BinarySensorDeviceClass.PROBLEM,
     ),
     BinarySensorEntityDescription(
+        key="replaceCharcoalFilter",
+        name="Replace Charcoal Filter",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+    ),
+    BinarySensorEntityDescription(
         key="online",
         name="Online",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
@@ -53,7 +58,10 @@ async def async_setup_entry(
             device=device,
         )
         for entity_description in ENTITY_DESCRIPTIONS
-        for device in coordinator.data
+        for device, data in coordinator.data.items()
+        # Only offer the filter sensor to devices that report the field.
+        if entity_description.key != "replaceCharcoalFilter"
+        or entity_description.key in data
     )
 
 
