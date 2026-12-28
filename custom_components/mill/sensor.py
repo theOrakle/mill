@@ -47,6 +47,21 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.TIMESTAMP,
     ),
     SensorEntityDescription(
+        key="carbonFilterStatus",
+        translation_key="carbon_filter_status",
+        icon="mdi:air-filter",
+        device_class=SensorDeviceClass.ENUM,
+        options=["good", "running_low", "expired"],
+    ),
+    SensorEntityDescription(
+        key="carbonFilterHours",
+        name="Carbon Filter Hours",
+        icon="mdi:air-filter",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement="h",
+    ),
+    SensorEntityDescription(
         key="impactEnergyTotalKwh",
         name="Total Energy Use",
         icon="mdi:lightning-bolt",
@@ -79,7 +94,10 @@ async def async_setup_entry(
             device=device
         )
         for entity_description in ENTITY_DESCRIPTIONS
-        for device in coordinator.data
+        for device, data in coordinator.data.items()
+        # Only offer the filter sensors to devices Mill has filter data for.
+        if not entity_description.key.startswith("carbonFilter")
+        or entity_description.key in data
     )
 
 

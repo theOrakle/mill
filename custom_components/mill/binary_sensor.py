@@ -81,7 +81,12 @@ class MillBinarySensor(MillEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         """Return true if the binary_sensor is on."""
         desc = self.entity_description
-        value = self.coordinator.data.get(self.device, {}).get(desc.key)
+        data = self.coordinator.data.get(self.device, {})
+        # The device's own flag can stay empty after the app shows the filter
+        # as expired, so the hour count counts too.
+        if desc.key == "replaceCharcoalFilter" and data.get("carbonFilterStatus") == "expired":
+            return True
+        value = data.get(desc.key)
         if isinstance(value, dict):
             value = value.get("reported")
         if value is None:

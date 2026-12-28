@@ -69,6 +69,7 @@ class MillApiClient:
         # None before the first successful login.
         self._flow: str | None = None
         self._last_impact: dict[str, float | int | str | None] = {}
+        self._last_carbon: dict[str, dict] = {}
 
     async def async_load_devices(self) -> None:
         """Learn the account's devices and user id (legacy login only).
@@ -107,6 +108,14 @@ class MillApiClient:
             # reuse the last known totals rather than failing the whole poll.
             LOGGER.debug("Impact metrics unavailable, using last values: %s", exception)
             impact_metrics = self._last_impact
+        try:
+            carbon = await self.async_get_carbon_status()
+            self._last_carbon = carbon
+        except MillApiClientError as exception:
+            # Secondary too. This includes a 401/403, which here must not send
+            # an otherwise working account into re-authentication.
+            LOGGER.debug("Carbon filter status unavailable, using last values: %s", exception)
+            carbon = self._last_carbon
         url = f"wss://websocket.cloud.{HOST}/"
         for device in self.devices:
             headers = {
@@ -157,12 +166,29 @@ class MillApiClient:
                 continue
             # Impact values are user-level; copy onto each device payload for entity access.
             data[device].update(impact_metrics)
+            data[device].update(carbon.get(device, {}))
             LOGGER.debug(data)
         if not data and had_error:
             raise MillApiClientCommunicationError(
                 "Error fetching information from websocket devices",
             )
         return data
+
+    async def async_get_carbon_status(self) -> dict[str, dict]:
+        """Fetch carbon filter wear for each device on the account."""
+        if not self.userId:
+            return {}
+        response = await self._api_wrapper(
+            method="get",
+            url=f"{CLOUD_URL}/{self.userId}/carbon_status",
+            headers={"Authorization": f"Bearer {self._token}"},
+        )
+        entries = response.get("devices_carbon_data") if isinstance(response, dict) else None
+        return {
+            item["device_id"]: _carbon_fields(item)
+            for item in entries or []
+            if isinstance(item, dict) and item.get("device_id")
+        }
 
     async def async_get_impact_metrics(self) -> dict[str, float | int | str | None]:
         """Fetch and summarize impact metrics (including energy usage)."""
@@ -427,6 +453,24 @@ def _describe(url: str) -> str:
     """Short, secret-free label for a request URL (host and path only)."""
     parsed = urlsplit(url)
     return f"{parsed.hostname}{parsed.path}"
+
+
+def _carbon_fields(item: dict) -> dict:
+    """Turn one carbon_status entry into the values the entities read.
+
+    Mill gives the filter's running hours and the hour ranges its app uses to
+    call it good, running low or expired; there is no percentage.
+    """
+    hours = item.get("latest_sum_hip_hours")
+    if not isinstance(hours, int | float):
+        return {}
+    status = "good"
+    for name in ("running_low", "expired"):
+        bounds = item.get(f"{name}_range")
+        lower = bounds.get("lower_bound") if isinstance(bounds, dict) else None
+        if isinstance(lower, int | float) and hours >= lower:
+            status = name
+    return {"carbonFilterHours": hours, "carbonFilterStatus": status}
 
 
 def _parse_date(value: object) -> datetime | None:

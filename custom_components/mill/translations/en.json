@@ -26,5 +26,17 @@
       "invalid_auth": "Invalid username or password.",
       "unknown": "Unexpected error."
     }
+  },
+  "entity": {
+    "sensor": {
+      "carbon_filter_status": {
+        "name": "Carbon Filter Status",
+        "state": {
+          "good": "Good",
+          "running_low": "Running low",
+          "expired": "Expired"
+        }
+      }
+    }
   }
 }

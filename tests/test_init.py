@@ -16,7 +16,7 @@ from custom_components.mill.api import (
 )
 from custom_components.mill.const import DOMAIN
 
-from .conftest import DEVICE
+from .conftest import DEVICE, DEVICE_DATA
 
 
 async def test_setup_and_unload(
@@ -92,3 +92,19 @@ async def test_setup_starts_reauth_on_rejected_credentials(
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+
+async def test_expired_carbon_filter(
+    hass: HomeAssistant, mock_client: MagicMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """An expired filter shows its status and asks for replacement."""
+    mock_client.async_get_data.return_value = {
+        DEVICE: {**DEVICE_DATA, "carbonFilterHours": 828.5, "carbonFilterStatus": "expired"}
+    }
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.device1_carbon_filter_status").state == "expired"
+    assert hass.states.get("sensor.device1_carbon_filter_hours").state == "828.5"
+    assert hass.states.get("binary_sensor.device1_replace_charcoal_filter").state == "on"
